@@ -1,0 +1,62 @@
+<canvas id="mapCanvas" width="1000" height="600"></canvas>
+<div>
+  <button onclick="setAction('invade')">⚔️ Invade</button>
+  <button onclick="setAction('defend')">🛡 Defend</button>
+  <button onclick="setAction('economy')">💵 Economy</button>
+  <button onclick="setAction('revolt')">⚒ Revolt</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+const socket = io();
+
+let playerCiv = prompt("Enter civ name:");
+let playerColor = prompt("Pick color (CSS/hex)","#FFD700");
+let currentAction = 'invade';
+let selectedTerritory = null;
+let territories = {};
+
+function setAction(action){ currentAction = action; }
+
+socket.on('update', data => {
+  territories = data;
+  drawMap();
+});
+
+canvas.addEventListener('click', e => {
+  const x = e.offsetX, y = e.offsetY;
+  for (const [id, t] of Object.entries(territories)) {
+    if (x > t.x && x < t.x+t.w && y > t.y && y < t.y+t.h) {
+      if(currentAction === 'invade'){
+        if(!selectedTerritory && t.owner===playerCiv) { selectedTerritory = id; alert("Selected territory "+id); }
+        else if(selectedTerritory && t.owner!==playerCiv){
+          socket.emit('action', {type:'invade', civName:playerCiv, color:playerColor, territoryId:selectedTerritory, targetId:id});
+          selectedTerritory = null;
+        }
+      } else {
+        socket.emit('action', {type:currentAction, civName:playerCiv, color:playerColor, territoryId:id});
+      }
+      break;
+    }
+  }
+});
+
+function drawMap(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const img = new Image();
+  img.src='world-map.png';
+  img.onload = () => {
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for(const t of Object.values(territories)){
+      if(t.owner){
+        ctx.fillStyle = t.color || 'gray';
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(t.x,t.y,t.w,t.h);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+</script>
